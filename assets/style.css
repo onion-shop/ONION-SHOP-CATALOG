@@ -622,7 +622,6 @@ canvas.confetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:non
 @keyframes toastOut{to{opacity:0;transform:translateY(8px) scale(.97)}}
 @keyframes fade{from{opacity:0}}
 @keyframes sheet{from{opacity:0;transform:translateY(24px)}}
-.fly{position:fixed;z-index:110;border-radius:14px;object-fit:cover;pointer-events:none;box-shadow:0 20px 40px -10px rgba(5,12,26,.45)}
 
 
 /* ---------- телефон: шапка и нижнее меню ---------- */
@@ -2591,3 +2590,12 @@ html,body{touch-action:pan-x pan-y}
   .hscroll .pcard .prices{flex-wrap:nowrap}
   .hscroll .pcard .prices .old{display:none}
 }
+
+/* Плавное появление карточек при открытии разделов: быстро, с небольшой лесенкой (первые 12), без застывшего transform */
+@keyframes cardFade{from{opacity:0;transform:translateY(10px)}}
+.pcard{animation:cardFade .38s var(--ease) backwards}
+.pcard:nth-child(2){animation-delay:.04s}.pcard:nth-child(3){animation-delay:.08s}.pcard:nth-child(4){animation-delay:.12s}
+.pcard:nth-child(5){animation-delay:.16s}.pcard:nth-child(6){animation-delay:.2s}.pcard:nth-child(7){animation-delay:.24s}
+.pcard:nth-child(8){animation-delay:.28s}.pcard:nth-child(9){animation-delay:.32s}.pcard:nth-child(10){animation-delay:.36s}
+.pcard:nth-child(11){animation-delay:.4s}.pcard:nth-child(12){animation-delay:.44s}
+@media (prefers-reduced-motion:reduce){.pcard{animation:none!important}}

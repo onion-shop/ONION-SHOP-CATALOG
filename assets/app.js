@@ -401,23 +401,6 @@
   }
   function bump(el) { if (!el || REDUCED) return; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
   function visibleEl(sel) { return $$(sel).filter(function (e) { return e.offsetParent !== null && e.getBoundingClientRect().width > 0; })[0]; }
-  function flyToCart(img) {
-    var target = visibleEl('.hdr .cart-btn') || visibleEl('.tabbar .mid .bub');
-    if (!img || !target || REDUCED || !img.animate) return;
-    var r1 = img.getBoundingClientRect(), r2 = target.getBoundingClientRect();
-    var size = Math.min(r1.width, r1.height, 200);
-    var f = document.createElement('img');
-    f.src = img.currentSrc || img.src; f.className = 'fly'; f.alt = '';
-    var x0 = r1.left + r1.width / 2 - size / 2, y0 = r1.top + r1.height / 2 - size / 2;
-    f.style.cssText = 'left:' + x0 + 'px;top:' + y0 + 'px;width:' + size + 'px;height:' + size + 'px';
-    document.body.appendChild(f);
-    var dx = r2.left + r2.width / 2 - (x0 + size / 2), dy = r2.top + r2.height / 2 - (y0 + size / 2);
-    f.animate([
-      { transform: 'translate(0,0) scale(1)', opacity: 1 },
-      { transform: 'translate(' + dx * 0.45 + 'px,' + (Math.min(dy, 0) - 80) + 'px) scale(.5) rotate(-6deg)', opacity: 1, offset: 0.55 },
-      { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(.06) rotate(10deg)', opacity: 0.4 }
-    ], { duration: 800, easing: 'cubic-bezier(.45,0,.7,.4)' }).onfinish = function () { f.remove(); bump(target); };
-  }
   function confetti(power) {
     if (REDUCED) return;
     var c = document.createElement('canvas'); c.className = 'confetti';
@@ -1237,7 +1220,6 @@
     function add() {
       if (!validate()) return false;
       if (addToCart({ id: p.id, size: sel.size, color: sel.color, photo: sel.photo, qty: sel.qty, note: '' }) === false) return false;
-      var img = $$('figure img', slides)[cur]; flyToCart(img);
       return true;
     }
     function showSizeMeas() {
