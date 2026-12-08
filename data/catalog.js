@@ -2,8 +2,60 @@
 window.ONION_CATALOG = {
  "channel": "ONION_SHOP_OFFICIAL",
  "source": "t.me",
- "updatedAt": "2026-11-15T15:23:46Z",
+ "updatedAt": "2026-12-08T10:34:52Z",
  "products": [
+  {
+   "title": "Вязаный джемпер Hollister",
+   "subtitle": "",
+   "brand": "Hollister",
+   "category": "sweaters",
+   "categoryLabel": "Свитеры и джемперы",
+   "status": "stock",
+   "price": 3490,
+   "oldPrice": null,
+   "sizes": [
+    "M"
+   ],
+   "colors": [
+    "темно-синий"
+   ],
+   "details": [
+    [
+     "Состояние",
+     "новое с биркой"
+    ],
+    [
+     "Ширина плеч",
+     "40 см"
+    ],
+    [
+     "Обхват груди",
+     "94 см (тянется до 132 см)"
+    ],
+    [
+     "Длина изделия",
+     "61 см"
+    ],
+    [
+     "Длина рукава",
+     "58 см"
+    ]
+   ],
+   "notes": [],
+   "facts": [],
+   "id": "730",
+   "link": "https://t.me/ONION_SHOP_OFFICIAL/730",
+   "photos": [
+    {
+     "id": 730,
+     "w": 1200,
+     "ht": 1600,
+     "hash": "b980f2e93d0e",
+     "q": 3
+    }
+   ],
+   "date": "2026-12-08T09:46:51Z"
+  },
   {
    "title": "Свитер Polo Ralph Lauren USA flag",
    "subtitle": "",
