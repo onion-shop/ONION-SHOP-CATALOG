@@ -2599,3 +2599,31 @@ html,body{touch-action:pan-x pan-y}
 .pcard:nth-child(8){animation-delay:.28s}.pcard:nth-child(9){animation-delay:.32s}.pcard:nth-child(10){animation-delay:.36s}
 .pcard:nth-child(11){animation-delay:.4s}.pcard:nth-child(12){animation-delay:.44s}
 @media (prefers-reduced-motion:reduce){.pcard{animation:none!important}}
+
+/* ===== Правки интерфейса (обновление 109) ===== */
+/* 1. Баннеры на главной: заголовок и подпись на всю ширину, кнопка «Смотреть» в первой строке.
+      Высота текста теперь одинаковая у всех баннеров, поэтому картинки стоят на одном уровне и выше, чем раньше. */
+.bc-t small{grid-column:1;grid-row:1;align-self:center}
+.bc-t .bc-go{grid-column:2;grid-row:1;align-self:center}
+.bc-t b{grid-column:1 / -1;grid-row:2}
+.bc-t i{grid-column:1 / -1;grid-row:3}
+.bc-t b,.bc-t i{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bc-ph{margin-top:22px}
+
+/* 2. Уведомления в тёмной теме: фон светлее страницы, тонкая светлая рамка, текст белый */
+:root[data-theme="dark"] .toast{background:linear-gradient(150deg,#235aa8,#16396b);color:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.22),0 12px 30px rgba(0,0,0,.5)}
+:root[data-theme="dark"] .toast.reward,:root[data-theme="dark"] .toast.card{background:linear-gradient(150deg,#235aa8,#16396b);box-shadow:0 0 0 1px rgba(143,230,245,.5),0 12px 30px rgba(0,0,0,.5)}
+:root[data-theme="dark"] .toast button{background:rgba(255,255,255,.2)}
+:root[data-theme="dark"] .toast > .i{color:#b9f1fa}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]) .toast{background:linear-gradient(150deg,#235aa8,#16396b);color:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.22),0 12px 30px rgba(0,0,0,.5)}
+  :root:not([data-theme="light"]) .toast.reward,:root:not([data-theme="light"]) .toast.card{background:linear-gradient(150deg,#235aa8,#16396b);box-shadow:0 0 0 1px rgba(143,230,245,.5),0 12px 30px rgba(0,0,0,.5)}
+  :root:not([data-theme="light"]) .toast button{background:rgba(255,255,255,.2)}
+  :root:not([data-theme="light"]) .toast > .i{color:#b9f1fa}
+}
+
+/* 3. Свечение кнопок: короче и слабее, чтобы не заходить на соседние кнопки.
+      :where() не повышает специфичность, поэтому светлые, тёмные, мягкие и красные кнопки остаются как были. */
+.btn:where(:not(.btn-dark,.btn-ghost,.btn-soft,.btn-danger,.btn-white,.ord-cancel)){box-shadow:0 3px 8px -4px rgba(26,134,192,.5),inset 0 1px 0 rgba(255,255,255,.28)}
+@media (hover:hover){ .btn:where(:not(.btn-dark,.btn-ghost,.btn-soft,.btn-danger,.btn-white,.ord-cancel)):hover{box-shadow:0 5px 12px -5px rgba(26,134,192,.55),inset 0 1px 0 rgba(255,255,255,.32)} }
+.order .acts{row-gap:10px}

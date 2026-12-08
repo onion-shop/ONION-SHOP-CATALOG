@@ -385,7 +385,7 @@
     var md = openModal((pic
       ? '<div class="cbx' + (o.tone ? ' cbx-' + o.tone : '') + '"><button class="icon-btn cbx-x" type="button" data-close aria-label="Закрыть">' + icon('x') + '</button>' + pic + '<h2>' + esc(o.title) + '</h2>' + (o.text ? '<p>' + esc(o.text) + '</p>' : '') + (o.html || '') + '</div>'
       : modalHead(o.title) + (o.text ? '<p class="muted">' + esc(o.text) + '</p>' : '') + (o.html || '')) +
-      '<div class="send-row' + (pic ? ' cbx-acts' : '') + '">' + o.actions.map(function (a, i) { return '<button type="button" class="btn ' + (a.cls || 'btn-ghost') + '" data-a="' + i + '">' + (a.icon ? icon(a.icon) : '') + esc(a.label) + '</button>'; }).join('') + '</div>', { cls: 'sm' });
+      '<div class="send-row' + (pic ? ' cbx-acts' : '') + '">' + o.actions.map(function (a, i) { return '<button type="button" class="btn ' + (a.cls == null ? 'btn-ghost' : a.cls) + '" data-a="' + i + '">' + (a.icon ? icon(a.icon) : '') + esc(a.label) + '</button>'; }).join('') + '</div>', { cls: 'sm' });
     $$('[data-a]', md).forEach(function (b) { b.addEventListener('click', function () { var a = o.actions[+b.getAttribute('data-a')]; closeModal(); if (a.run) a.run(); }); });
   }
   function copyText(text, okMsg) {
