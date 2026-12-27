@@ -1878,12 +1878,32 @@
 
   // ------------------------------------------------------------ кабинет
   var authTab = 'register', regSent = false;
-  // достижения: значки (и рамки за некоторые); новые показываем один раз
+  // При тихом обновлении профиля сохраняем раскрытие только для того же пользователя.
   function achvTile(u) {
-    var have = u.achv || [], n = have.length;
-    return '<div class="card tile c12"><div class="tile-h"><h3>Достижения</h3><span class="side">' + n + ' из ' + RULES.achv.length + '</span></div><div class="achv">' +
-      RULES.achv.map(function (a) { var on = have.indexOf(a.id) >= 0; var fr = a.frame ? (RULES.frames.filter(function (f) { return f.id === a.frame; })[0] || {}).name : '';
-        return '<div class="ach' + (on ? ' on' : '') + '" title="' + esc(a.d) + '"><span class="ach-i">' + icon(on ? a.ic : 'lock') + '</span><b>' + esc(a.name) + '</b><small>' + esc(a.d) + '</small>' + (fr ? '<i class="ach-fr" title="Рамка «' + esc(fr) + '»">+ рамка</i>' : '') + '</div>'; }).join('') + '</div></div>';
+    var prev = $('#ach-toggle');
+    var expanded = !!prev && prev.dataset.owner === String(u.id) && prev.getAttribute('aria-expanded') === 'true';
+    var have = Array.isArray(u.achv) ? u.achv : [];
+    var n = RULES.achv.filter(function (a) { return have.indexOf(a.id) >= 0; }).length;
+    return '<div class="card tile c12 ach-box">' +
+      '<button class="rowl ach-toggle" type="button" id="ach-toggle" data-owner="' + esc(String(u.id)) + '" aria-controls="ach-list" aria-expanded="' + expanded + '">' +
+      '<span class="ic">' + icon('trophy') + '</span><span class="tx">Достижения</span>' +
+      '<span class="val">' + n + ' из ' + RULES.achv.length + '</span>' + icon('chevron-right') + '</button>' +
+      '<div class="ach-panel" id="ach-list" aria-hidden="' + !expanded + '"' + (expanded ? '' : ' inert') + '><div class="ach-clip"><div class="achv" role="list">' +
+      RULES.achv.map(function (a) {
+        var on = have.indexOf(a.id) >= 0;
+        var fr = RULES.frames.find(function (f) { return f.id === a.frame; });
+        return '<div class="ach' + (on ? ' on' : '') + '" role="listitem">' +
+          '<span class="ach-i" role="img" aria-label="' + (on ? 'Получено' : 'Пока закрыто') + '">' + icon(on ? a.ic : 'lock') + '</span>' +
+          '<b>' + esc(a.name) + '</b><small>' + esc(a.d) + '</small>' +
+          (fr ? '<span class="ach-fr" title="Рамка «' + esc(fr.name) + '»">' + icon('frame') + '<span>Рамка «' + esc(fr.name) + '»</span></span>' : '') + '</div>';
+      }).join('') + '</div></div></div></div>';
+  }
+  function toggleAchievements() {
+    var open = this.getAttribute('aria-expanded') !== 'true';
+    var panel = $('#ach-list');
+    this.setAttribute('aria-expanded', String(open));
+    panel.setAttribute('aria-hidden', String(!open));
+    panel.toggleAttribute('inert', !open);
   }
   function achvNews(u) {
     if (!u || !u.achv) return;
@@ -2493,6 +2513,7 @@
       '</div></div></div>';
     growBars(v); drawTasks(v);
     var on = function (id, fn) { var el = $('#' + id, v); if (el) el.addEventListener('click', fn); };
+    on('ach-toggle', toggleAchievements);
     on('ava-cam', pickAvatar); on('add-email', emailModal); on('r-prof', profileModal); on('r-email', emailModal); on('r-pass', passModal); on('r-home', homeModal); on('r-theme', themeModal);
     on('r-tg', tgModal); on('r-bday', bdayModal); on('r-frame', framesModal); on('r-del', deleteModal); on('all-levels', levelsModal);
     on('r-noava', async function () {
