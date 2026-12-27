@@ -139,10 +139,10 @@
   function pctTxt(p) { return String(p).replace('.', ','); }
   function promoLine(p) { var d = p.until ? new Date(+p.until + 3 * 3600000) : null; return (p.cat ? 'только «' + esc(p.catLabel) + '»' : esc(String(p.from || '').replace(/\s*[·•]\s*/g, ', '))) + (p.exp ? ', действует до конца месяца' : d ? ', действует до ' + String(d.getUTCDate()).padStart(2, '0') + '.' + String(d.getUTCMonth() + 1).padStart(2, '0') : ''); }
   function ava(u, cls) {
-    var f = esc((u && u.frame) || 'base');
+    var f = esc((u && u.frame) || 'base'), photo = CORE.avatarSrc(u && u.avatar);
     // у рамок с «живым» движением по орбите (планета, Пакман) есть слой орбиты: он крутится, а планета остаётся ровной
     var orb = f === 'f83' ? '<i class="orb"><i class="o1"></i><i class="o2"></i></i>' : f === 'f63' ? '<i class="orb"><i class="o1"></i><i class="o2"></i><i class="o3"></i></i>' : '';
-    return '<span class="ava f-' + f + (f !== 'base' ? ' fx' : '') + (cls ? ' ' + cls : '') + '">' + (u && u.avatar ? '<img src="' + esc(u.avatar) + '" alt="">' : '<img class="def" src="assets/ava-default.svg?v=1" alt="">') + orb + '</span>';
+    return '<span class="ava f-' + f + (f !== 'base' ? ' fx' : '') + (cls ? ' ' + cls : '') + '">' + (photo ? '<img src="' + esc(photo) + '" alt="">' : '<img class="def" src="assets/ava-default.svg?v=1" alt="">') + orb + '</span>';
   }
 
   // ------------------------------------------------------------ время (Москва)
@@ -327,54 +327,138 @@
   ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (t) { document.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false }); });
   // (раньше здесь был блокирующий обработчик touchmove на весь документ: он задерживал начало каждой прокрутки.
   //  Масштабирование щипком теперь запрещено стилями: touch-action:pan-x pan-y, в просмотре фото разрешено.)
-  var lastFocus = null;
+  var lastFocus = null, detachSwipe = null;
   function openModal(html, opts) {
     opts = opts || {};
+    if (detachSwipe) detachSwipe();
     lastFocus = document.activeElement;
     var root = $('#modal-root');
-    root.innerHTML = '<div class="overlay" role="presentation"><div class="modal ' + (opts.cls || '') + '" role="dialog" aria-modal="true" tabindex="-1">' + html + '</div></div>';
+    root.innerHTML = '<div class="overlay" role="presentation"><div class="modal ' + (opts.cls || '') + '" role="dialog" aria-modal="true" tabindex="-1"><div class="sheet-grip" aria-hidden="true"></div>' + html + '</div><div class="sheet-shade" aria-hidden="true"></div></div>';
     var ov = root.firstChild, md = ov.firstChild;
     ov.addEventListener('click', function (e) { if (e.target === ov) closeModal(); });
     $$('[data-close]', md).forEach(function (b) { b.addEventListener('click', closeModal); });
-    sheetSwipe(ov, md);
+    document.documentElement.classList.add('sheet-open');
+    detachSwipe = sheetSwipe(ov, md);
     document.addEventListener('keydown', escClose);
-    setTimeout(function () { md.focus(); }, 10);
+    setTimeout(function () { if (md.isConnected) md.focus({ preventScroll: true }); }, 10);
     return md;
   }
-  // шторку на телефоне можно смахнуть вниз: за полоску сверху или за любое место, когда она прокручена к началу
+  // Полоска управляет шторкой напрямую. Содержимое можно тянуть только от начала прокрутки.
   function sheetSwipe(ov, md) {
-    var y0 = 0, dy = 0, t0 = 0, drag = false, armed = false;
+    var grip = $('.sheet-grip', md), shade = $('.sheet-shade', ov);
+    var mobile = matchMedia('(max-width: 639.98px)'), gesture = null, raf = 0, closing = false;
+    var slide = null, fade = null, drawn = 0, height = 0;
+    function translate(y) { return 'translate3d(0,' + y + 'px,0)'; }
+    function dim(y) { return 1 - Math.min(1, y / (height + 24)); }
+    function paint() {
+      raf = 0;
+      drawn = Math.round(gesture.y * devicePixelRatio) / devicePixelRatio;
+      md.style.transform = translate(drawn);
+      shade.style.opacity = String(dim(drawn));
+    }
+    function stopMotion() {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      if (slide) { slide.onfinish = null; slide.cancel(); fade.cancel(); slide = fade = null; }
+    }
+    function start(point, pointer) {
+      if (closing || !mobile.matches || gesture) return;
+      gesture = { pointer: pointer, x0: point.clientX, y0: point.clientY, y: 0, down: performance.now(), active: false };
+    }
+    function move(point, event) {
+      var g = gesture, dy = point.clientY - g.y0, dx = point.clientX - g.x0;
+      if (!g.active) {
+        if (dy < -4 || (Math.abs(dx) > 6 && Math.abs(dx) > dy)) { gesture = null; return; }
+        if (dy < (g.pointer != null ? 1 : 6)) return;
+        // Можно перехватить окно ещё при открытии или на обратном пути, без скачка к нулю.
+        height = md.offsetHeight;
+        var matrix = getComputedStyle(md).transform;
+        g.from = matrix !== 'none' && window.DOMMatrixReadOnly ? Math.max(0, new DOMMatrixReadOnly(matrix).m42) : 0;
+        stopMotion();
+        md.style.animation = 'none';
+        if (g.from) { drawn = g.from; md.style.transform = translate(drawn); }
+        g.active = true; g.t = g.down; g.y = g.from;
+        g.anchor = g.from; g.since = g.down;
+      }
+      if (event) {
+        if (!event.cancelable) { finish(true); return; }
+        event.preventDefault();
+      }
+      var now = performance.now(), y = Math.max(0, g.from + dy);
+      // Скорость за последние несколько событий, чтобы один случайный пиксель не закрыл окно.
+      if (now - g.since > 80 || y < g.y) { g.anchor = g.y; g.since = g.t; }
+      g.y = y; g.t = now;
+      if (!raf) raf = requestAnimationFrame(paint);
+    }
+    function finish(cancel) {
+      var g = gesture; gesture = null;
+      if (!g || !g.active) return;
+      stopMotion();
+      var now = performance.now(), speed = (g.y - g.anchor) / Math.max(1, now - g.since);
+      var flick = speed > .6 && now - g.t < 90 && g.y - g.from > 40;
+      closing = !cancel && (g.y > Math.min(140, height * .28) || flick);
+      var dest = closing ? height + 24 : 0;
+      md.style.transform = closing ? translate(dest) : '';
+      shade.style.opacity = closing ? '0' : '';
+      function done() {
+        slide = fade = null;
+        drawn = 0;
+        if (closing && ov.isConnected) closeModal();
+      }
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches || !md.animate || !mobile.matches || drawn === dest) { done(); return; }
+      var timing = { duration: closing ? 210 : 230, easing: closing ? 'cubic-bezier(.25,.55,.45,1)' : 'cubic-bezier(.2,.8,.2,1)' };
+      slide = md.animate([{ transform: translate(drawn) }, { transform: translate(dest) }], timing);
+      fade = shade.animate([{ opacity: dim(drawn) }, { opacity: dim(dest) }], timing);
+      slide.onfinish = done;
+    }
+    function cancel() { finish(true); }
+    // touch-action:none действует только на зону захвата. Остальная шторка прокручивается нативно.
+    grip.addEventListener('pointerdown', function (e) {
+      if (!e.isPrimary || e.button !== 0 || !mobile.matches || closing) return;
+      start(e, e.pointerId);
+      grip.setPointerCapture(e.pointerId);
+    });
+    grip.addEventListener('pointermove', function (e) {
+      if (gesture && gesture.pointer === e.pointerId) move(e);
+    });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (name) {
+      grip.addEventListener(name, function (e) {
+        if (gesture && gesture.pointer === e.pointerId) finish(name !== 'pointerup');
+      });
+    });
     md.addEventListener('touchstart', function (e) {
-      if (window.innerWidth >= 640 || e.touches.length > 1) return;
-      var t = e.target, onBar = e.touches[0].clientY - md.getBoundingClientRect().top < 34;
-      // поле ввода и горизонтальные ленты оставляем как есть
-      armed = onBar || (md.scrollTop <= 0 && !t.closest('input,textarea,select,[contenteditable],.lm-tabs,.fr-grid,.hrow'));
-      y0 = e.touches[0].clientY; dy = 0; t0 = Date.now(); drag = false;
+      if (e.touches.length !== 1) { cancel(); return; }
+      if (e.target === grip && window.PointerEvent) return;
+      if (md.scrollTop > 0 || e.target.closest('input,textarea,select,[contenteditable],.lm-tabs,.fr-grid,.hrow')) return;
+      start(e.touches[0], null);
     }, { passive: true });
     md.addEventListener('touchmove', function (e) {
-      if (!armed) return;
-      dy = e.touches[0].clientY - y0;
-      if (!drag) { if (dy > 6) { drag = true; md.style.transition = 'none'; } else if (dy < -4) { armed = false; return; } else return; }
-      e.preventDefault();
-      var d = Math.max(0, dy);
-      md.style.transform = 'translateY(' + d + 'px)';
-      ov.style.backgroundColor = 'rgba(5,12,26,' + Math.max(0.12, 0.52 - d / 900) + ')';
+      if (!gesture) return;
+      if (e.touches.length !== 1) { cancel(); return; }
+      // Быстрый взмах не должен превращаться в инерционную прокрутку, поглощающую следующий тап.
+      if (gesture.pointer != null) { if (e.cancelable) e.preventDefault(); return; }
+      move(e.touches[0], e);
     }, { passive: false });
     md.addEventListener('touchend', function () {
-      if (!drag) { armed = false; return; }
-      drag = armed = false;
-      var fast = dy / Math.max(1, Date.now() - t0) > 0.6;
-      md.style.transition = 'transform .24s cubic-bezier(.2,.8,.2,1)';
-      if (dy > Math.min(140, md.offsetHeight * 0.28) || (fast && dy > 40)) {
-        md.style.transform = 'translateY(110%)'; ov.style.transition = 'opacity .24s'; ov.style.opacity = '0';
-        setTimeout(function () { if (ov.parentNode) closeModal(); }, 230);
-      } else { md.style.transform = ''; ov.style.backgroundColor = ''; }
-    });
+      if (gesture && gesture.pointer == null) finish(false);
+    }, { passive: true });
+    md.addEventListener('touchcancel', cancel, { passive: true });
+    window.addEventListener('blur', cancel);
+    if (mobile.addEventListener) mobile.addEventListener('change', cancel);
+    else mobile.addListener(cancel);
+    return function () {
+      stopMotion();
+      window.removeEventListener('blur', cancel);
+      if (mobile.removeEventListener) mobile.removeEventListener('change', cancel);
+      else mobile.removeListener(cancel);
+    };
   }
   function modalHead(title) { return '<div class="modal-head"><h2>' + esc(title) + '</h2><button class="icon-btn" type="button" data-close aria-label="Закрыть">' + icon('x') + '</button></div>'; }
   function escClose(e) { if (e.key === 'Escape') { closeModal(); closeLightbox(); } }
   function closeModal() {
     var root = $('#modal-root'); if (!root.innerHTML) return;
+    if (detachSwipe) { detachSwipe(); detachSwipe = null; }
+    document.documentElement.classList.remove('sheet-open');
     root.innerHTML = '';
     document.removeEventListener('keydown', escClose);
     if (lastFocus && lastFocus.focus) try { lastFocus.focus({ preventScroll: true }); } catch (e) { /* */ }
@@ -1926,7 +2010,6 @@
     });
   }
 
-  // аватар: обрезаем в квадрат и сжимаем, чтобы влезло в ячейку таблицы
   // фото к отзыву: уменьшаем до 1280 px по длинной стороне и сжимаем в JPEG (до ~350 КБ), чтобы быстро отправлялось с телефона
   function shrinkPhoto(f) {
     return new Promise(function (res) {
@@ -1946,28 +2029,117 @@
       img.src = url;
     });
   }
-  function pickAvatar() {
-    var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
-    inp.addEventListener('change', function () {
-      var f = inp.files && inp.files[0]; if (!f) return;
-      if (!/^image\//.test(f.type)) { toast('Нужна картинка: JPG или PNG', null, 'warn'); return; }
-      var url = URL.createObjectURL(f), img = new Image();
-      img.onload = function () {
-        var out = '', sizes = [192, 160, 128, 96], q = [0.82, 0.75, 0.68, 0.6];
-        for (var i = 0; i < sizes.length; i++) {
-          var c = document.createElement('canvas'), s = sizes[i]; c.width = c.height = s;
-          var m = Math.min(img.naturalWidth, img.naturalHeight), sx = (img.naturalWidth - m) / 2, sy = (img.naturalHeight - m) / 2;
-          var ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, s, s); ctx.drawImage(img, sx, sy, m, m, 0, 0, s, s);
-          out = c.toDataURL('image/jpeg', q[i]); if (out.length < 40000) break;
+  // Проверяем заголовок и размеры до декодирования. Имя файла и MIME не доказывают, что это фото.
+  function avatarHeader(bytes) {
+    var v = new DataView(bytes), n = v.byteLength;
+    function word(i) { return v.getUint16(i); }
+    function size(type, w, h) { return { type: 'image/' + type, w: w, h: h }; }
+    if (n < 30) return null;
+    if (v.getUint32(0) === 0x89504e47 && v.getUint32(4) === 0x0d0a1a0a &&
+        v.getUint32(8) === 13 && v.getUint32(12) === 0x49484452 &&
+        v.getUint32(n - 12) === 0 && v.getUint32(n - 8) === 0x49454e44 && v.getUint32(n - 4) === 0xae426082) {
+      return size('png', v.getUint32(16), v.getUint32(20));
+    }
+    if (word(0) === 0xffd8 && word(n - 2) === 0xffd9) {
+      var i = 2;
+      while (i + 9 < n && v.getUint8(i++) === 255) {
+        while (i < n && v.getUint8(i) === 255) i++;
+        if (i + 8 >= n) break;
+        var marker = v.getUint8(i++), len = word(i);
+        if (len < 2 || i + len > n || marker === 0xda || marker === 0xd9) break;
+        if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2) {
+          return len >= 8 ? size('jpeg', word(i + 5), word(i + 3)) : null;
         }
-        URL.revokeObjectURL(url);
-        toast('Загружаем фото…');
-        API.call('profile', { avatar: out }).then(function (r) { if (r.ok) { setUser(r.user); toast('Фото обновлено'); } else toast(r.error, null, 'warn'); });
-      };
-      img.onerror = function () { toast('Не получилось открыть фото', null, 'warn'); };
+        i += len;
+      }
+    }
+    if (v.getUint32(0) === 0x52494646 && v.getUint32(4, true) === n - 8 && v.getUint32(8) === 0x57454250) {
+      var fmt = v.getUint32(12);
+      if (fmt === 0x56503858) { // VP8X
+        return size('webp', 1 + (v.getUint32(24, true) & 0xffffff), 1 + (v.getUint32(26, true) >>> 8));
+      }
+      if (fmt === 0x5650384c && v.getUint8(20) === 0x2f) { // VP8L
+        var bits = v.getUint32(21, true);
+        return size('webp', 1 + (bits & 16383), 1 + ((bits >>> 14) & 16383));
+      }
+      if (fmt === 0x56503820 && word(23) === 0x9d01 && v.getUint8(25) === 0x2a) {
+        return size('webp', v.getUint16(26, true) & 16383, v.getUint16(28, true) & 16383);
+      }
+    }
+    return null;
+  }
+  function avatarSizeOk(w, h) { return w > 0 && h > 0 && w <= 10000 && h <= 10000 && w * h <= 50000000; }
+  // Передаём квадратный фрагмент без исходных заголовков и метаданных.
+  async function avatarPixels(file) {
+    var info = avatarHeader(await file.arrayBuffer());
+    if (!info || (file.type && file.type.toLowerCase() !== info.type)) throw new Error('format');
+    if (!avatarSizeOk(info.w, info.h)) throw new Error('dimensions');
+    var url = URL.createObjectURL(file), img = new Image();
+    try {
       img.src = url;
+      await img.decode();
+      var w = img.naturalWidth, h = img.naturalHeight, m = Math.min(w, h);
+      if (!avatarSizeOk(w, h)) throw new Error('dimensions');
+      var c = document.createElement('canvas'), s = CORE.avatarSide;
+      c.width = c.height = s;
+      var ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, s, s);
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, (w - m) / 2, (h - m) / 2, m, m, 0, 0, s, s);
+      // Пока действующий Apps Script не объявил поддержку RGB, ему нужен заново собранный JPEG.
+      if (API.mode === 'live' && !(acct.user && acct.user.avatarRgb24 === true)) {
+        var qualities = [0.84, 0.70, 0.52, 0.34, 0.20];
+        for (var k = 0; k < qualities.length; k++) {
+          var jpg = c.toDataURL('image/jpeg', qualities[k]);
+          if (jpg.length <= 45000 && jpg.indexOf('data:image/jpeg;base64,/9j/') === 0) return jpg;
+        }
+        throw new Error('format');
+      }
+      var rgba = ctx.getImageData(0, 0, s, s).data, rgb = '';
+      for (var i = 0; i < rgba.length; i += 4) rgb += String.fromCharCode(rgba[i], rgba[i + 1], rgba[i + 2]);
+      return 'rgb24:' + btoa(rgb);
+    } finally { URL.revokeObjectURL(url); }
+  }
+  var avatarBusy = false;
+  function avatarProgress(on) {
+    avatarBusy = on;
+    var camera = $('#ava-cam'), remove = $('#r-noava');
+    if (remove) remove.disabled = on;
+    if (!camera) return;
+    camera.disabled = on;
+    camera.setAttribute('aria-busy', String(on));
+    camera.setAttribute('aria-label', on ? 'Сохраняем фото' : 'Изменить фото');
+    camera.innerHTML = on ? '<span class="spinner" aria-hidden="true"></span>' : icon('camera');
+  }
+  function pickAvatar() {
+    if (avatarBusy || !acct.user) return;
+    var session = API.getSession(), inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = 'image/jpeg,image/png,image/webp';
+    inp.addEventListener('change', async function () {
+      var f = inp.files && inp.files[0];
+      if (!f || avatarBusy || !session || session !== API.getSession()) return;
+      if (!f.size) { toast('Файл пуст. Выберите другое фото', null, 'warn'); return; }
+      if (f.size > 16 * 1024 * 1024) { toast('Выберите фото размером до 16 МБ', null, 'warn'); return; }
+      avatarProgress(true);
+      try {
+        var pixels = await avatarPixels(f);
+        if (session !== API.getSession()) return;
+        await saveAvatar(pixels, session);
+      } catch (e) {
+        if (session === API.getSession()) toast(e.message === 'dimensions' ? 'Слишком большое разрешение. Уменьшите фото до 50 Мп и 10 000 пикселей по стороне' : 'Не удалось открыть фото. Выберите JPG, PNG или WebP', null, 'warn');
+      } finally { avatarProgress(false); }
     });
     inp.click();
+  }
+  async function saveAvatar(value, session) {
+    try {
+      var r = await API.call('profile', { avatar: value });
+      if (session !== API.getSession()) return;
+      if (!r.ok) { toast(r.error, null, 'warn'); return; }
+      setUser(r.user); toast(value ? 'Фото обновлено' : 'Фото убрано');
+    } catch (e) {
+      if (session === API.getSession()) toast('Не удалось сохранить фото. Попробуйте ещё раз', null, 'warn');
+    }
   }
   function emailModal() {
     var md = openModal(modalHead(acct.user.email ? 'Сменить почту' : 'Добавить почту') + '<p class="muted">Пришлём код подтверждения. Через почту можно восстановить пароль.</p>' +
@@ -2323,7 +2495,11 @@
     var on = function (id, fn) { var el = $('#' + id, v); if (el) el.addEventListener('click', fn); };
     on('ava-cam', pickAvatar); on('add-email', emailModal); on('r-prof', profileModal); on('r-email', emailModal); on('r-pass', passModal); on('r-home', homeModal); on('r-theme', themeModal);
     on('r-tg', tgModal); on('r-bday', bdayModal); on('r-frame', framesModal); on('r-del', deleteModal); on('all-levels', levelsModal);
-    on('r-noava', function () { API.call('profile', { avatar: '' }).then(function (r) { if (r.ok) { setUser(r.user); toast('Фото убрано'); } }); });
+    on('r-noava', async function () {
+      if (avatarBusy) return;
+      avatarProgress(true);
+      try { await saveAvatar('', API.getSession()); } finally { avatarProgress(false); }
+    });
     on('r-logout', function () {
       confirmBox({ tone: 'out', top: '<div class="lo-who"><span class="lo-ava">' + ava(u) + '<i>' + icon('logout') + '</i></span><b>' + esc(u.name) + '</b><small>@' + esc(u.login) + '</small></div>',
         title: 'Выйти из аккаунта?', text: 'Ониксы, заказы и промокоды сохранятся. Вернуться можно в любой момент по логину и паролю.',

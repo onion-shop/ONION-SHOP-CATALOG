@@ -43,6 +43,24 @@ var OnionAPI = (function () {
     now: function () { return Date.now(); },
     random: function () { return Math.random(); },
     hash: hashStr,
+    // Демо получает тот же набор пикселей, что и Apps Script. Никаких запросов к серверу.
+    avatarJpeg: function (base64, side) {
+      var rgb = atob(base64), c = document.createElement('canvas');
+      if (rgb.length !== side * side * 3) return '';
+      c.width = c.height = side;
+      var ctx = c.getContext('2d'), image = ctx.createImageData(side, side);
+      for (var i = 0, j = 0; i < rgb.length; i += 3) {
+        image.data[j++] = rgb.charCodeAt(i); image.data[j++] = rgb.charCodeAt(i + 1);
+        image.data[j++] = rgb.charCodeAt(i + 2); image.data[j++] = 255;
+      }
+      ctx.putImageData(image, 0, 0);
+      var quality = [.84, .70, .52, .34, .20];
+      for (var k = 0; k < quality.length; k++) {
+        var url = c.toDataURL('image/jpeg', quality[k]);
+        if (url.length <= 45000) return url;
+      }
+      return '';
+    },
     token: function () { var s = ''; for (var i = 0; i < 40; i++) s += Math.floor(Math.random() * 16).toString(16); return s; },
     getUser: function (id) { return mem.users.filter(function (u) { return u.id === String(id); })[0] || null; },
     findUser: function (field, value) {

@@ -549,7 +549,8 @@ var OnionCore = (function () {
     var waits = (db.waitsOf ? db.waitsOf(u.id) : []).map(function (w) { var pr = db.product ? db.product(w.productId) : null; return { id: w.productId, title: w.title, ready: !!(pr && pr.status !== 'out' && pr.status !== 'sold') }; });
     return {
       favIds: Object.keys(u.watch && typeof u.watch === 'object' ? u.watch : {}), tgOn: !!u.tgChat, tgName: u.tgName || '', tgCats: String(u.tgCats || '').split(',').filter(Boolean), waits: waits, reviewCount: rk.length,
-      id: u.id, code: 'OS' + u.id, login: u.login, name: u.name, phone: u.phone, tg: u.tg, email: u.email || '', city: u.city || '', avatar: u.avatar || '',
+      id: u.id, code: 'OS' + u.id, login: u.login, name: u.name, phone: u.phone, tg: u.tg, email: u.email || '', city: u.city || '', avatar: avatarSrc(u.avatar),
+      avatarRgb24: true,
       board: boardFor(u, db.now()), taskNews: ((u.tasks && u.tasks.news) || []).slice(),
       balance: u.balance || 0, balanceRub: tokensToRub(u.balance || 0),
       xp: u.xp || 0, level: levelOf(u), spent: u.spent || 0, ordersCount: u.ordersCount || 0, wheel: wheelFor(levelOf(u).index), balanceCap: RULES.balanceCap, pack: packInfo(db, u),
@@ -743,8 +744,35 @@ var OnionCore = (function () {
     return ok({ user: publicUser(db, u) }); // settings клиенту в этом ответе не нужны (сайт их не читает)
   };
 
+  // Фото в таблице хранится как и раньше. Для вывода разрешены только растровые data URL.
+  var AVATAR_SIDE = 192;
+  function avatarSrc(value) {
+    if (typeof value !== 'string' || value.length > 45000 || value.length < 40) return '';
+    if (!/^data:image\/(?:jpeg;base64,\/9j\/|png;base64,iVBORw0KGgo|webp;base64,UklGR)/.test(value)) return '';
+    var data = value.slice(value.indexOf(',') + 1);
+    return data.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(data) ? value : '';
+  }
+  function changeAvatar(db, u, p) {
+    // Отдельная операция: другие поля профиля и баланса вместе с фотографией не принимаем.
+    if (Object.keys(p).some(function (key) { return key !== 'action' && key !== 'session' && key !== 'avatar'; })) return err('Сохраните фото отдельно от других изменений');
+    var input = p.avatar, jpeg = '';
+    if (input !== '') {
+      // На каждый пиксель приходится ровно 3 байта, т.е. 4 символа Base64 без дополнения.
+      if (typeof input !== 'string' || input.length !== 6 + AVATAR_SIDE * AVATAR_SIDE * 4 ||
+          input.slice(0, 6) !== 'rgb24:' || /[^A-Za-z0-9+/]/.test(input.slice(6))) {
+        return err('Фото не подошло. Обновите страницу и выберите JPG, PNG или WebP');
+      }
+      try { jpeg = db.avatarJpeg(input.slice(6), AVATAR_SIDE); } catch (e) { jpeg = ''; }
+      if (!avatarSrc(jpeg) || jpeg.indexOf('data:image/jpeg;base64,') !== 0) return err('Не удалось обработать фото. Выберите другое');
+    }
+    u.avatar = jpeg;
+    db.saveUser(u);
+    return ok({ user: publicUser(db, u) });
+  }
+
   A.profile = function (db, p) {
     var u = sessionUser(db, p); if (!u) return err('auth'); var bdayNow = false;
+    if (Object.prototype.hasOwnProperty.call(p, 'avatar')) return changeAvatar(db, u, p);
     if (p.name != null) { var n = cleanName(p.name); if (n.length < 2) return err('Укажите имя'); u.name = n; }
     // смена телефона или Telegram: не чаще 10 раз в час, иначе через профиль можно было бы перебором узнавать, чьи номера есть в базе
     var phCh = p.phone != null && phoneKey(p.phone) !== u.phoneKey, tgCh = p.tg != null && String(cleanTg(p.tg) || '').toLowerCase() !== String(u.tgKey || '');
@@ -764,11 +792,6 @@ var OnionCore = (function () {
       u.tg = tg; u.tgKey = tg ? tg.toLowerCase() : '';
     }
     if (p.city != null) { u.city = String(p.city).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60); }
-    if (p.avatar != null) {
-      var av = String(p.avatar);
-      if (av && (av.length > 45000 || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(av))) return err('Фото не подошло. Выберите другое (JPG или PNG)');
-      u.avatar = av;
-    }
     if (p.frame != null) { if (framesFor(u).indexOf(p.frame) < 0) return err('Эта рамка ещё не открыта'); u.frame = p.frame; }
     if (p.frameAnim != null) {
       if (levelOf(u).index < 4) return err('Анимация рамки доступна на уровне Алмаз');
@@ -1331,6 +1354,7 @@ var OnionCore = (function () {
   }
 
   return {
+    avatarSide: AVATAR_SIDE, avatarSrc: avatarSrc,
     RULES: RULES, genCode: genCode, handle: handle, orderText: orderText, buildLines: buildLines, checkFields: checkFields,
     offlineNo: offlineNo, levelInfo: levelInfo, levelOf: levelOf, fixIndex: fixIndex, receive: receive, priceDrops: priceDrops, photoLinks: photoLinks, earlyLeft: earlyLeft, phoneConfirm: phoneConfirm, flag: flag, referralOnReceive: referralOnReceive, orderCanceled: orderCanceled, canonEmail: canonEmail, bdayIsToday: bdayIsToday, adjustTokens: adjustTokens, xpOfRub: xpOfRub, wheelFor: wheelFor, framesFor: framesFor, pctText: pctText, promoBase: promoBase, touch: touch, tokensToRub: tokensToRub, settings: settings, dayKey: dayKey, monthKey: monthKey,
     statusMessage: statusMessage, tgBind: tgBind, activePromos: activePromos, hashPass: hashPass,

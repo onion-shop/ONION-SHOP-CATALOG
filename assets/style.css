@@ -2430,6 +2430,16 @@ html,body{touch-action:pan-x pan-y}
 /* шторки: заметная полоска сверху, аккуратный крестик, смахивание вниз */
 .modal{touch-action:pan-y;will-change:transform}
 .modal::before{width:44px;height:5px;border-radius:5px;background:var(--line-2);margin:-10px 0 -4px;opacity:.9}
+/* Прозрачная зона захвата над видимой полоской. На телефоне двигаются только слои шторки и фона. */
+.sheet-grip,.sheet-shade{display:none}
+@media (max-width:639.98px){
+  html.sheet-open{overflow:hidden;overscroll-behavior:none}
+  .overlay{overflow:hidden;backdrop-filter:none;-webkit-backdrop-filter:none;background:transparent}
+  .sheet-shade{display:block;position:absolute;inset:0;z-index:-1;background:rgba(5,12,26,.66);pointer-events:none;will-change:opacity}
+  .modal{position:relative;overscroll-behavior-y:none}
+  .sheet-grip{display:block;position:absolute;top:0;left:0;right:0;height:34px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
+  .sheet-grip:active{cursor:grabbing}
+}
 .modal-head{align-items:center}
 .modal-head .icon-btn,.cbx-x{width:36px;height:36px;border-radius:50%;background:var(--tile);box-shadow:none;color:var(--ink-2)}
 .modal-head .icon-btn .i,.cbx-x .i{width:17px;height:17px}
